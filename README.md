@@ -1,3 +1,5 @@
+# using Gemini 4 Hydrogen
+
 # Suara & Vision Isolator
 
 Sistem analisis video multimodal dan isolasi suara berbasis **Python 3.12**, **FFmpeg**, **OpenCV**, **MediaPipe**, **Whisper**, **Demucs**, **SpeechBrain**, dan **FastAPI**.
