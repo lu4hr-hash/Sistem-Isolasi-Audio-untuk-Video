@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suara & Vision Isolator — Analisis Video & Isolasi Audio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">SV</div>
+      <div>
+        <h1>Suara &amp; Vision Isolator</h1>
+        <p>Analisis Video Multimodal, Pemisahan 4 Kategori Suara, Deduplikasi &amp; Isolasi Noise (Python 3.12)</p>
+      </div>
+    </div>
+    <span class="badge-lang">Python + FFmpeg + PyTorch + OpenCV + Whisper</span>
+  </header>
+
+  <main class="container">
+    <!-- Panel Input -->
+    <section class="card upload-panel">
+      <div class="card-header">
+        <h2>1. Input Media (Video &amp; Rekaman Audio Pengguna)</h2>
+        <div class="tab-switch">
+          <button type="button" class="tab-btn active" data-tab="upload">Upload File</button>
+          <button type="button" class="tab-btn" data-tab="local">Path File Lokal</button>
+        </div>
+      </div>
+
+      <form id="uploadForm" class="input-mode active">
+        <div class="grid-2">
+          <label class="dropzone" for="videoFile">
+            <input type="file" id="videoFile" name="video_file" accept="video/*" required />
+            <div class="dz-title">File Video Utama</div>
+            <div class="dz-sub" id="videoFileName">Klik atau seret video (.mp4, .mkv, .mov, .webm)</div>
+          </label>
+          <label class="dropzone" for="userAudioFile">
+            <input type="file" id="userAudioFile" name="user_audio_file" accept="audio/*" />
+            <div class="dz-title">Rekaman Audio Pengguna (Referensi Suara)</div>
+            <div class="dz-sub" id="userAudioFileName">Klik atau seret rekaman suara pengguna (.wav, .mp3, .m4a)</div>
+          </label>
+        </div>
+        <div class="controls-row">
+          <div class="field">
+            <label for="sepBackend">Metode Pemisahan Suara</label>
+            <select id="sepBackend" name="separation_backend">
+              <option value="auto">Otomatis (Demucs AI + Wiener-AST)</option>
+              <option value="demucs">Demucs Neural AI</option>
+              <option value="dsp">DSP Cepat (STFT-HPSS + Voiceprint)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="whisperBackend">Mesin Transkripsi Pembahasan</label>
+            <select id="whisperBackend" name="whisper_backend">
+              <option value="auto">Otomatis (Whisper Lokal/Cepat)</option>
+              <option value="faster-whisper">Faster-Whisper</option>
+              <option value="openai-whisper">OpenAI Whisper</option>
+              <option value="off">Nonaktifkan Transkripsi (Super Cepat)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="noiseStrength">Kekuatan Isolasi Noise (<span id="noiseVal">0.85</span>)</label>
+            <input type="range" id="noiseStrength" name="noise_reduction_strength" min="0.2" max="0.98" step="0.05" value="0.85" />
+          </div>
+        </div>
+        <button type="submit" class="btn-primary" id="submitUploadBtn">Mulai Analisis &amp; Isolasi Suara</button>
+      </form>
+
+      <form id="localForm" class="input-mode">
+        <div class="grid-2">
+          <div class="field">
+            <label for="localVideoPath">Path Lengkap Video</label>
+            <input type="text" id="localVideoPath" placeholder="Contoh: D:\video\gameplay.mp4" required />
+          </div>
+          <div class="field">
+            <label for="localAudioPath">Path Rekaman Audio Pengguna (Opsional)</label>
+            <input type="text" id="localAudioPath" placeholder="Contoh: D:\audio\suara_user.wav" />
+          </div>
+        </div>
+        <div class="controls-row">
+          <div class="field">
+            <label for="localSepBackend">Metode Pemisahan Suara</label>
+            <select id="localSepBackend">
+              <option value="auto">Otomatis (Demucs AI + Wiener-AST)</option>
+              <option value="demucs">Demucs Neural AI</option>
+              <option value="dsp">DSP Cepat (STFT-HPSS + Voiceprint)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="localWhisperBackend">Mesin Transkripsi Pembahasan</label>
+            <select id="localWhisperBackend">
+              <option value="auto">Otomatis (Whisper Lokal/Cepat)</option>
+              <option value="faster-whisper">Faster-Whisper</option>
+              <option value="openai-whisper">OpenAI Whisper</option>
+              <option value="off">Nonaktifkan Transkripsi</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Proses Path Lokal</button>
+      </form>
+
+      <div id="progressBox" class="progress-box hidden">
+        <div class="progress-top">
+          <span id="progressStage">Memproses...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+      <div id="errorBanner" class="error-banner hidden"></div>
+    </section>
+
+    <!-- Panel Hasil -->
+    <div id="resultsContainer" class="hidden">
+      <!-- Showcase Video & Audio Bersih -->
+      <section class="card">
+        <div class="card-header">
+          <h2>Hasil Video &amp; Suara Bersih (Bebas Noise &amp; Tunggal)</h2>
+          <span class="pill-ok" id="jobIdBadge"></span>
+        </div>
+        <div class="grid-2">
+          <div>
+            <h3>Video Hasil Bersih (Audio Jernih Tanpa Noise)</h3>
+            <video id="cleanVideoPlayer" controls class="video-player"></video>
+            <a id="downloadCleanVideo" class="btn-link" download>Unduh Video Hasil Bersih (.mp4)</a>
+          </div>
+          <div class="stack-cards">
+            <div class="mini-card">
+              <h4>Audio Campuran Video Bersih (Tanpa Noise)</h4>
+              <audio id="cleanMixPlayer" controls class="audio-player"></audio>
+              <a id="downloadCleanMix" class="btn-link" download>Unduh Audio Video Bersih (.wav)</a>
+            </div>
+            <div class="mini-card highlight">
+              <h4>Suara Pengguna Terisolasi (1 Sumber Tunggal &amp; Jernih)</h4>
+              <audio id="cleanUserPlayer" controls class="audio-player"></audio>
+              <a id="downloadCleanUser" class="btn-link" download>Unduh Suara Pengguna Bersih (.wav)</a>
+            </div>
+            <div class="mini-card">
+              <h4>Noise yang Diisolasi / Dibuang</h4>
+              <audio id="noisePlayer" controls class="audio-player"></audio>
+              <a id="downloadNoise" class="btn-link" download>Unduh Sampel Noise Terisolasi (.wav)</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Pemisahan 4 Kategori Suara -->
+      <section class="card">
+        <div class="card-header">
+          <h2>Pemisahan Suara Video Berdasarkan 4 Kategori</h2>
+          <span class="meta-tag" id="sepBackendTag"></span>
+        </div>
+        <div id="categoryBars" class="category-bars"></div>
+        <div class="grid-4" id="stemsGrid"></div>
+      </section>
+
+      <!-- 4. Pengecekan Suara Bertumpuk/Ganda & Isolasi Noise -->
+      <section class="grid-2">
+        <div class="card">
+          <h2>Pengecekan Suara Pengguna Bertumpuk / Ganda</h2>
+          <div id="overlapSummaryBox"></div>
+        </div>
+        <div class="card">
+          <h2>Laporan Isolasi Noise &amp; Kejernihan Audio</h2>
+          <div id="noiseSummaryBox"></div>
+        </div>
+      </section>
+
+      <!-- 1. Kriteria Pemeriksaan Video -->
+      <section class="grid-2">
+        <div class="card">
+          <h2>Analisis Teknis, Durasi &amp; Kualitas Video</h2>
+          <div id="videoTechQualBox"></div>
+        </div>
+        <div class="card">
+          <h2>Analisis Warna Video (Palet Dominan &amp; Nuansa)</h2>
+          <div id="videoColorBox"></div>
+        </div>
+      </section>
+
+      <section class="grid-2">
+        <div class="card">
+          <h2>Analisis Pengguna &amp; Aktivitas di Video</h2>
+          <div id="userBehaviorBox"></div>
+        </div>
+        <div class="card">
+          <h2>Analisis Pembahasan &amp; Transkripsi Video</h2>
+          <div id="discussionBox"></div>
+        </div>
+      </section>
+
+      <!-- 1g & 2. Analisis Suara Video + Rekaman Pengguna -->
+      <section class="grid-2">
+        <div class="card">
+          <h2>Analisis Suara Asli dalam Video</h2>
+          <div id="videoAudioBox"></div>
+        </div>
+        <div class="card">
+          <h2>Analisis Rekaman Audio Pengguna (Voiceprint)</h2>
+          <div id="userAudioBox"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

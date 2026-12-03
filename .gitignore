@@ -1,0 +1,28 @@
+# Python & Virtual Environment
+.venv/
+.python/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Runtime outputs & uploads
+data/uploads/
+data/outputs/
+data/jobs/
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+
+# Environment & IDE
+.env
+.vscode/
+.idea/
